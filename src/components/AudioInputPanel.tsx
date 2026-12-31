@@ -3,6 +3,7 @@ import {
   FileAudio,
   Loader2,
   Mic,
+  PenTool,
   RefreshCw,
   Sparkles,
   Square,
@@ -10,9 +11,10 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { LiveMicTelemetry } from '../audio/micRecorder'
-import type { AnalysisProgress } from '../types/studio'
+import type { AnalysisProgress, InterfaceMode } from '../types/studio'
 
 interface AudioInputPanelProps {
+  interfaceMode: InterfaceMode;
   hasAudio: boolean;
   isRecording: boolean;
   micTelemetry: LiveMicTelemetry | null;
@@ -24,6 +26,7 @@ interface AudioInputPanelProps {
   onStopRecording: () => void;
   onUploadFile: (file: File) => void;
   onLoadDemoVocal: () => void;
+  onStartBlankCanvas: () => void;
 }
 
 function formatFriendlyTimer(seconds: number): string {
@@ -32,7 +35,15 @@ function formatFriendlyTimer(seconds: number): string {
   return `${mins}:${String(secs).padStart(2, '0')}`
 }
 
+function formatProTimer(seconds: number): string {
+  const mins = Math.floor(seconds / 60)
+  const secs = Math.floor(seconds % 60)
+  const tenths = Math.floor((seconds % 1) * 10)
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`
+}
+
 export function AudioInputPanel({
+  interfaceMode,
   hasAudio,
   isRecording,
   micTelemetry,
@@ -44,6 +55,7 @@ export function AudioInputPanel({
   onStopRecording,
   onUploadFile,
   onLoadDemoVocal,
+  onStartBlankCanvas,
 }: AudioInputPanelProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [showFullRecorderWhenLoaded, setShowFullRecorderWhenLoaded] =
@@ -51,10 +63,11 @@ export function AudioInputPanel({
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const waveCanvasRef = useRef<HTMLCanvasElement | null>(null)
 
+  const isPro = interfaceMode === 'pro'
   const isAnalyzing =
     analysisProgress !== null && analysisProgress.stage !== 'ready'
 
-  // Dibujar onda suave y amigable mientras la persona canta
+  // Dibujar forma de onda del micrófono en tiempo real
   useEffect(() => {
     const canvas = waveCanvasRef.current
     if (!canvas) return
@@ -74,7 +87,7 @@ export function AudioInputPanel({
     ctx.clearRect(0, 0, w, h)
 
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)'
-    ctx.lineWidth = 1.5
+    ctx.lineWidth = 1.2
     ctx.beginPath()
     ctx.moveTo(0, h / 2)
     ctx.lineTo(w, h / 2)
@@ -84,7 +97,7 @@ export function AudioInputPanel({
 
     const wave = micTelemetry.waveform
     ctx.strokeStyle = '#22d3ee'
-    ctx.lineWidth = 2.5
+    ctx.lineWidth = 2.2
     ctx.beginPath()
     for (let i = 0; i < wave.length; i++) {
       const x = (i / (wave.length - 1)) * w
@@ -94,7 +107,7 @@ export function AudioInputPanel({
       else ctx.lineTo(x, y)
     }
     ctx.stroke()
-  }, [isRecording, micTelemetry])
+  }, [isRecording, micTelemetry, isPro])
 
   const handleFileList = (files: FileList | null) => {
     if (!files || files.length === 0) return
@@ -118,12 +131,16 @@ export function AudioInputPanel({
         : '¡Se escucha muy bien! Sigue cantando tranquilo'
 
   const showCompactLoadedBar =
-    hasAudio && !isRecording && !isAnalyzing && !showFullRecorderWhenLoaded
+    !isPro &&
+    hasAudio &&
+    !isRecording &&
+    !isAnalyzing &&
+    !showFullRecorderWhenLoaded
 
   return (
     <section
-      className="studio-panel rounded-2xl p-5 sm:p-6"
-      aria-label="Grabar o subir tu voz"
+      className="studio-panel rounded-2xl p-4 sm:p-6"
+      aria-label="Entrada de audio vocal"
     >
       <input
         ref={fileInputRef}
@@ -134,8 +151,172 @@ export function AudioInputPanel({
         onChange={(e) => handleFileList(e.target.files)}
       />
 
-      {showCompactLoadedBar ? (
-        /* Barra compacta y amigable cuando ya hay una voz lista para practicar */
+      {isPro ? (
+        /* ================= INTERFAZ MODO PRO (ESTUDIO COMPLETO) ================= */
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-100 uppercase tracking-wide flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-cyan-400" />
+                1. Captura Vocal / Fuente de Audio
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Graba a capella, sube un take WAV/MP3/M4A o abre un lienzo en blanco para escribir notas directamente en el piano.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {sourceLabel && (
+                <span className="text-xs font-mono-num px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-cyan-300">
+                  {sourceLabel}
+                  {audioDurationSec > 0 ? ` · ${audioDurationSec.toFixed(2)}s` : ''}
+                </span>
+              )}
+              <button
+                id="btn-pro-blank-canvas"
+                type="button"
+                disabled={isRecording || isAnalyzing}
+                onClick={onStartBlankCanvas}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors disabled:opacity-40 cursor-pointer"
+                title="Empezar sin audio para escribir una melodía directo en el Piano Roll"
+              >
+                <PenTool className="w-3.5 h-3.5 text-amber-400" />
+                Lienzo en blanco (Piano)
+              </button>
+              <button
+                id="btn-load-demo-vocal"
+                type="button"
+                disabled={isRecording || isAnalyzing}
+                onClick={onLoadDemoVocal}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-xs font-semibold text-amber-200 transition-colors disabled:opacity-40 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                Cargar voz de prueba
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+            {/* Cabina de grabación con osciloscopio y medidor dBFS */}
+            <div className="lg:col-span-7 studio-inset rounded-xl p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
+              {isRecording ? (
+                <button
+                  id="btn-stop-mic-record"
+                  type="button"
+                  onClick={onStopRecording}
+                  className="sm:w-44 py-3 px-4 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0 shadow-md"
+                >
+                  <Square className="w-4 h-4 fill-current" />
+                  Detener y analizar
+                </button>
+              ) : (
+                <button
+                  id="btn-start-mic-record"
+                  type="button"
+                  disabled={isAnalyzing}
+                  onClick={onStartRecording}
+                  className="sm:w-44 py-3 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-40 cursor-pointer shrink-0 shadow-md"
+                >
+                  <Mic className="w-4 h-4" />
+                  Grabar micrófono
+                </button>
+              )}
+
+              <div className="flex-1 flex flex-col gap-1.5 min-w-0">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-400 flex items-center gap-1.5">
+                    {isRecording ? (
+                      <>
+                        <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+                        <span className="text-rose-300 font-semibold">REC</span>
+                      </>
+                    ) : (
+                      <span>Monitor de entrada</span>
+                    )}
+                  </span>
+                  <div className="flex items-center gap-3 font-mono-num">
+                    <span className="text-slate-400">
+                      {micTelemetry ? `${micTelemetry.db.toFixed(1)} dB` : '-∞ dB'}
+                    </span>
+                    <span
+                      id="mic-recording-timer"
+                      className={isRecording ? 'text-rose-300 font-bold' : 'text-slate-300'}
+                    >
+                      {micTelemetry ? formatProTimer(micTelemetry.elapsedSec) : '00:00.0'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="h-11 w-full rounded-lg bg-[#080a0f] border border-slate-800/90 overflow-hidden">
+                  <canvas
+                    ref={waveCanvasRef}
+                    className="w-full h-full block"
+                    aria-label="Osciloscopio de entrada vocal"
+                  />
+                </div>
+
+                <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-75 ${
+                      levelPercent > 88
+                        ? 'bg-rose-400'
+                        : levelPercent > 25
+                          ? 'bg-emerald-400'
+                          : 'bg-cyan-400'
+                    }`}
+                    style={{ width: `${levelPercent}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Zona Drag & Drop Studio */}
+            <div
+              id="audio-dropzone"
+              onDragOver={(e) => {
+                e.preventDefault()
+                if (!isAnalyzing && !isRecording) setIsDragging(true)
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault()
+                setIsDragging(false)
+                if (isAnalyzing || isRecording) return
+                handleFileList(e.dataTransfer.files)
+              }}
+              onClick={() => {
+                if (!isAnalyzing && !isRecording) fileInputRef.current?.click()
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !isAnalyzing && !isRecording) {
+                  e.preventDefault()
+                  fileInputRef.current?.click()
+                }
+              }}
+              className={`lg:col-span-5 rounded-xl p-3.5 border border-dashed transition-all flex items-center gap-3.5 cursor-pointer ${
+                isDragging
+                  ? 'border-cyan-400 bg-cyan-500/10'
+                  : 'border-slate-700/90 bg-[#0b0d13] hover:border-cyan-500/50 hover:bg-slate-900/70'
+              } ${isAnalyzing || isRecording ? 'opacity-50 pointer-events-none' : ''}`}
+            >
+              <div className="w-10 h-10 rounded-xl bg-slate-800/90 border border-slate-700 flex items-center justify-center shrink-0">
+                <FileAudio className="w-5 h-5 text-cyan-400" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-semibold text-slate-100">
+                  Arrastra un take vocal o haz clic para importar
+                </p>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  WAV, MP3, M4A, FLAC u OGG · Voz monofónica limpia (a capella)
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : showCompactLoadedBar ? (
+        /* ================= MODO FÁCIL: BARRA COMPACTA CARGADA ================= */
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
@@ -143,7 +324,7 @@ export function AudioInputPanel({
             </div>
             <div className="min-w-0">
               <p className="text-sm sm:text-base font-semibold text-slate-100 truncate">
-                Tu grabación ya está lista ({Math.round(audioDurationSec)} seg)
+                Tu grabación ya está lista ({Math.max(1, Math.round(audioDurationSec))} seg)
               </p>
               <p className="text-xs text-slate-400 truncate">
                 {sourceLabel} — Ahora puedes escuchar tu segunda voz abajo
@@ -174,7 +355,7 @@ export function AudioInputPanel({
           </div>
         </div>
       ) : (
-        /* Pantalla inicial guiada paso a paso (o vista activa durante grabación) */
+        /* ================= MODO FÁCIL: FLUJO GUIADO 1-2-3 ================= */
         <div className="space-y-5">
           {!isRecording && !hasAudio && (
             <div className="space-y-3">
@@ -211,7 +392,6 @@ export function AudioInputPanel({
           )}
 
           {isRecording ? (
-            /* Vista grande y tranquila mientras la persona está cantando */
             <div className="studio-inset rounded-2xl p-5 sm:p-6 space-y-4 text-center">
               <div className="flex items-center justify-center gap-2.5">
                 <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping" />
@@ -269,7 +449,6 @@ export function AudioInputPanel({
               </div>
             </div>
           ) : (
-            /* Botones grandes y claros para empezar */
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
               <div className="md:col-span-7 studio-inset rounded-2xl p-5 flex flex-col justify-between gap-4">
                 <div className="space-y-1">
@@ -294,7 +473,6 @@ export function AudioInputPanel({
               </div>
 
               <div className="md:col-span-5 flex flex-col gap-3">
-                {/* Zona Drag & Drop sencilla para notas de voz del celular */}
                 <div
                   id="audio-dropzone"
                   onDragOver={(e) => {
@@ -354,7 +532,7 @@ export function AudioInputPanel({
         </div>
       )}
 
-      {/* Barra de espera clara y amigable mientras analiza la voz */}
+      {/* Barra de progreso durante análisis */}
       {isAnalyzing && analysisProgress && (
         <div
           id="analysis-progress-banner"
@@ -380,7 +558,7 @@ export function AudioInputPanel({
         </div>
       )}
 
-      {/* Mensaje amigable si ocurre algún problema */}
+      {/* Mensaje de error */}
       {errorMessage && (
         <div
           id="audio-error-alert"

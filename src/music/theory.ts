@@ -122,53 +122,67 @@ const ROOT_SELECTOR_AMERICAN = [
 export interface HarmonyIntervalMeta {
   id: HarmonyIntervalType;
   label: string;
+  proLabel: string;
   shortLabel: string;
   degreeShift: number;
   description: string;
+  proDescription: string;
 }
 
 export const HARMONY_INTERVAL_OPTIONS: readonly HarmonyIntervalMeta[] = [
   {
     id: 'third_up',
     label: 'Segunda voz aguda',
+    proLabel: '3ra arriba (+2 grados)',
     shortLabel: '+3ra',
     degreeShift: 2,
     description: 'Tercera arriba — la más clásica y fácil de cantar',
+    proDescription: 'Tercera diatónica superior (+3M / +3m según grado)',
   },
   {
     id: 'third_down',
     label: 'Segunda voz grave',
+    proLabel: '3ra abajo (-2 grados)',
     shortLabel: '-3ra',
     degreeShift: -2,
     description: 'Tercera abajo — acompañamiento cálido por debajo',
+    proDescription: 'Tercera diatónica inferior (-3M / -3m según grado)',
   },
   {
     id: 'fifth_up',
     label: 'Armonía alta abierta',
+    proLabel: '5ta arriba (+4 grados)',
     shortLabel: '+5ta',
     degreeShift: 4,
     description: 'Quinta arriba — sonido amplio ideal para estribillos',
+    proDescription: 'Quinta diatónica superior (+4 grados de escala)',
   },
   {
     id: 'fifth_down',
     label: 'Armonía grave de apoyo',
+    proLabel: '5ta abajo (-3 grados)',
     shortLabel: '-5ta',
     degreeShift: -3,
     description: 'Quinta abajo — da cuerpo grave sin chocar con tu voz',
+    proDescription: 'Cuarta/Quinta inferior de soporte (-3 grados)',
   },
   {
     id: 'octave_up',
     label: 'Misma melodía aguda',
+    proLabel: 'Octava arriba (+8va)',
     shortLabel: '+8va',
     degreeShift: 7,
     description: 'Octava arriba — tus mismas notas pero más altas',
+    proDescription: 'Doblaje exacto 12 semitonos arriba (+7 grados)',
   },
   {
     id: 'octave_down',
     label: 'Misma melodía grave',
+    proLabel: 'Octava abajo (-8va)',
     shortLabel: '-8va',
     degreeShift: -7,
     description: 'Octava abajo — tus mismas notas pero más graves',
+    proDescription: 'Doblaje grave 12 semitonos abajo (-7 grados)',
   },
 ] as const
 
@@ -321,6 +335,19 @@ function findNearestScaleLadderIndex(
   }
 
   return bestIdx
+}
+
+/**
+ * Devuelve la nota MIDI perteneciente a la escala elegida más cercana a la nota dada.
+ */
+export function snapMidiToScale(
+  midi: number,
+  midiFloatMean: number,
+  key: KeySignature,
+): number {
+  const ladder = buildDiatonicScaleLadder(key)
+  const idx = findNearestScaleLadderIndex(midi, midiFloatMean, ladder)
+  return ladder[idx]?.midi ?? midi
 }
 
 /**

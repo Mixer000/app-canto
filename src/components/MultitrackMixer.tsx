@@ -2,6 +2,7 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Gauge,
   Headphones,
   Pause,
   Piano,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type {
+  InterfaceMode,
   LoopRange,
   MixerState,
   PlaybackSpeed,
@@ -22,7 +24,9 @@ import type {
 } from '../types/studio'
 
 interface MultitrackMixerProps {
-  hasAudio: boolean;
+  interfaceMode: InterfaceMode;
+  hasPlayableContent: boolean;
+  hasVocalBuffer: boolean;
   hasHarmonyNotes: boolean;
   isPlaying: boolean;
   durationSec: number;
@@ -42,16 +46,19 @@ interface MultitrackMixerProps {
 const SPEED_OPTIONS: ReadonlyArray<{
   speed: PlaybackSpeed;
   label: string;
+  proLabel: string;
 }> = [
-  { speed: 0.75, label: 'Lento (0.75x)' },
-  { speed: 0.85, label: 'Un poco lento (0.85x)' },
-  { speed: 1.0, label: 'Normal (1x)' },
+  { speed: 0.75, label: 'Lento (0.75x)', proLabel: '0.75x' },
+  { speed: 0.85, label: 'Un poco lento (0.85x)', proLabel: '0.85x' },
+  { speed: 1.0, label: 'Normal (1x)', proLabel: '1.0x' },
 ]
 
 interface TrackDescriptor {
   id: TrackId;
   title: string;
+  proTitle: string;
   subtitle: string;
+  proSubtitle: string;
   accentClass: string;
   sliderClass: string;
 }
@@ -60,21 +67,27 @@ const TRACK_DESCRIPTORS: readonly TrackDescriptor[] = [
   {
     id: 'leadVocal',
     title: 'Tu voz grabada',
+    proTitle: 'Tu voz original',
     subtitle: 'Lo que tú cantaste',
+    proSubtitle: 'Audio vocal WSOLA con pitch constante',
     accentClass: 'bg-cyan-400',
     sliderClass: 'studio-slider',
   },
   {
     id: 'harmonyPiano',
     title: 'Piano — Segunda voz',
+    proTitle: 'Piano — Segunda voz',
     subtitle: 'La armonía para acompañar tu voz',
+    proSubtitle: 'Armonía diatónica calculada (Salamander)',
     accentClass: 'bg-amber-400',
     sliderClass: 'studio-slider studio-slider-amber',
   },
   {
     id: 'leadPiano',
     title: 'Piano — Tu misma voz',
+    proTitle: 'Piano — Voz principal',
     subtitle: 'Toca tus mismas notas para revisar si afinaste bien',
+    proSubtitle: 'Melodía base en piano (guía de afinación / composición)',
     accentClass: 'bg-slate-400',
     sliderClass: 'studio-slider',
   },
@@ -87,7 +100,14 @@ function formatSimpleTime(sec: number): string {
   return `${mins}:${String(secs).padStart(2, '0')}`
 }
 
-/** Convierte -36..+4 dB a un porcentaje amigable 0%..100% para personas no técnicas */
+function formatStudioClock(sec: number): string {
+  const safe = Math.max(0, sec)
+  const mins = Math.floor(safe / 60)
+  const secs = Math.floor(safe % 60)
+  const centis = Math.floor((safe % 1) * 100)
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(centis).padStart(2, '0')}`
+}
+
 function dbToPercent(db: number): number {
   if (db <= -36) return 0
   return Math.max(0, Math.min(100, Math.round(((db + 36) / 40) * 100)))
@@ -99,7 +119,9 @@ function percentToDb(pct: number): number {
 }
 
 export function MultitrackMixer({
-  hasAudio,
+  interfaceMode,
+  hasPlayableContent,
+  hasVocalBuffer,
   hasHarmonyNotes,
   isPlaying,
   durationSec,
@@ -118,21 +140,22 @@ export function MultitrackMixer({
   const [, setClockTick] = useState(0)
   const [showIndividualMixer, setShowIndividualMixer] = useState(false)
 
+  const isPro = interfaceMode === 'pro'
+
   useEffect(() => {
     if (!isPlaying) return
     const interval = window.setInterval(() => {
       setClockTick((t) => t + 1)
-    }, 60)
+    }, 50)
     return () => window.clearInterval(interval)
   }, [isPlaying])
 
-  const currentSec = hasAudio ? getPlayheadSec() : 0
+  const currentSec = hasPlayableContent ? getPlayheadSec() : 0
 
   const anySolo = (Object.keys(mixerState) as TrackId[]).some(
     (k) => mixerState[k].solo,
   )
 
-  // Detectar cuál de los 3 modos rápidos de escucha está activo
   const activeQuickPreset: 'both' | 'harmonyOnly' | 'tuningCheck' | 'custom' =
     anySolo
       ? 'custom'
@@ -155,7 +178,11 @@ export function MultitrackMixer({
       onMixerChange({
         leadVocal: { ...mixerState.leadVocal, muted: false, solo: false },
         harmonyPiano: { ...mixerState.harmonyPiano, muted: false, solo: false },
-        leadPiano: { ...mixerState.leadPiano, muted: true, solo: false },
+        leadPiano: {
+          ...mixerState.leadPiano,
+          muted: hasVocalBuffer,
+          solo: false,
+        },
       })
     } else if (preset === 'harmonyOnly') {
       onMixerChange({
@@ -214,18 +241,306 @@ export function MultitrackMixer({
     })
   }
 
+  if (isPro) {
+    /* ================= INTERFAZ MODO PRO (CONSOLA MULTIPISTA ESTUDIO) ================= */
+    return (
+      <section
+        className="studio-panel rounded-2xl p-4 sm:p-6 space-y-5"
+        aria-label="Mezclador multipista de estudio y herramientas de práctica"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm sm:text-base font-bold text-slate-100 uppercase tracking-wide flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              5. Mezclador Multipista, Transporte y Exportación MIDI
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Sincronización sample-accurate entre tu voz, Piano 2da Voz y Piano Voz Principal (barra espaciadora = Play/Pausa).
+            </p>
+          </div>
+
+          <button
+            id="btn-export-midi"
+            type="button"
+            disabled={!hasHarmonyNotes}
+            onClick={onExportMidi}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-xs font-bold transition-colors disabled:opacity-40 cursor-pointer"
+          >
+            <Download className="w-4 h-4 text-amber-300" />
+            Exportar 2da Voz (.mid)
+          </button>
+        </div>
+
+        {/* Barra de Transporte Studio: Play/Stop + Reloj 00:00.00 + Seek + Velocidad WSOLA + Loop A-B */}
+        <div className="studio-inset rounded-xl p-3.5 space-y-3.5">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-3.5">
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                id="btn-transport-play"
+                type="button"
+                disabled={!hasPlayableContent}
+                onClick={onTogglePlay}
+                className={`px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 transition-colors disabled:opacity-40 cursor-pointer shadow ${
+                  isPlaying
+                    ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                    : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950'
+                }`}
+              >
+                {isPlaying ? (
+                  <>
+                    <Pause className="w-4 h-4 fill-current" />
+                    Pausar
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4 fill-current" />
+                    Reproducir
+                  </>
+                )}
+              </button>
+
+              <button
+                id="btn-transport-stop"
+                type="button"
+                disabled={!hasPlayableContent}
+                onClick={() => {
+                  onStop()
+                  setClockTick((t) => t + 1)
+                }}
+                className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 disabled:opacity-40 cursor-pointer"
+                title="Detener y volver al inicio (o punto A del Loop)"
+              >
+                <SkipBack className="w-4 h-4" />
+              </button>
+
+              <div className="px-3 py-2 rounded-lg bg-[#07090e] border border-slate-800 font-mono-num text-xs sm:text-sm">
+                <span className="text-cyan-300 font-bold">
+                  {formatStudioClock(currentSec)}
+                </span>
+                <span className="text-slate-600 mx-1.5">/</span>
+                <span className="text-slate-400">
+                  {formatStudioClock(durationSec)}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex-1 flex items-center gap-2">
+              <input
+                id="slider-main-progress"
+                type="range"
+                min={0}
+                max={Math.max(0.1, Number(durationSec.toFixed(2)))}
+                step={0.02}
+                disabled={!hasPlayableContent}
+                value={Math.min(durationSec, currentSec)}
+                onChange={(e) => {
+                  onSeek(Number(e.target.value))
+                  setClockTick((t) => t + 1)
+                }}
+                aria-label="Posición de tiempo en segundos"
+                className="w-full studio-slider"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
+            {/* Velocidad con preservación de pitch WSOLA */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-400 flex items-center gap-1.5">
+                <Gauge className="w-3.5 h-3.5 text-cyan-400" />
+                Velocidad (Pitch constante):
+              </span>
+              <div
+                className="inline-flex rounded-lg bg-[#090b10] p-0.5 border border-slate-800"
+                role="group"
+                aria-label="Velocidad de reproducción"
+              >
+                {SPEED_OPTIONS.map((item) => (
+                  <button
+                    key={item.speed}
+                    id={`btn-speed-${String(item.speed).replace('.', '_')}`}
+                    type="button"
+                    disabled={!hasPlayableContent}
+                    onClick={() => onPlaybackSpeedChange(item.speed)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-mono-num font-bold transition-colors disabled:opacity-40 cursor-pointer ${
+                      playbackSpeed === item.speed
+                        ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {item.proLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Loop A-B de precisión */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                id="btn-toggle-loop"
+                type="button"
+                disabled={!hasPlayableContent || durationSec < 0.4}
+                onClick={() => {
+                  const validSpan = loopRange.end - loopRange.start >= 0.3
+                  onLoopRangeChange({
+                    enabled: !loopRange.enabled,
+                    start: validSpan ? loopRange.start : 0,
+                    end: validSpan
+                      ? loopRange.end
+                      : Number(
+                          Math.min(durationSec, Math.max(1, durationSec)).toFixed(2),
+                        ),
+                  })
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors disabled:opacity-40 cursor-pointer ${
+                  loopRange.enabled
+                    ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                    : 'bg-[#090b10] border-slate-800 text-slate-300 hover:border-slate-600'
+                }`}
+              >
+                <Repeat className="w-3.5 h-3.5 text-amber-400" />
+                Loop A-B {loopRange.enabled ? 'ON' : 'OFF'}
+              </button>
+
+              <div className="flex items-center gap-1.5 text-xs">
+                <button
+                  id="btn-loop-set-a"
+                  type="button"
+                  disabled={!hasPlayableContent}
+                  onClick={handleMarkLoopStart}
+                  className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-mono-num disabled:opacity-40 cursor-pointer"
+                  title="Capturar punto A en el segundo actual"
+                >
+                  A: {loopRange.start.toFixed(2)}s
+                </button>
+                <span className="text-slate-500">→</span>
+                <button
+                  id="btn-loop-set-b"
+                  type="button"
+                  disabled={!hasPlayableContent}
+                  onClick={handleMarkLoopEnd}
+                  className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-mono-num disabled:opacity-40 cursor-pointer"
+                  title="Capturar punto B en el segundo actual"
+                >
+                  B: {loopRange.end.toFixed(2)}s
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 3 Canales de Mezcla siempre visibles con Mute (M), Solo (S) y Fader en dB */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          {TRACK_DESCRIPTORS.map((track) => {
+            const state = mixerState[track.id]
+            const isAudible = anySolo ? state.solo : !state.muted
+            const dbDisplay =
+              state.volumeDb <= -47
+                ? '-∞ dB'
+                : `${state.volumeDb > 0 ? '+' : ''}${state.volumeDb.toFixed(1)} dB`
+
+            return (
+              <div
+                key={track.id}
+                className={`studio-inset rounded-xl p-3.5 flex flex-col justify-between gap-3 border transition-all ${
+                  isAudible
+                    ? 'border-slate-800/90 opacity-100'
+                    : 'border-slate-900 opacity-60'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <span
+                      className={`w-2 h-8 rounded-full shrink-0 mt-0.5 ${track.accentClass}`}
+                    />
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-100 truncate">
+                        {track.proTitle}
+                      </p>
+                      <p className="text-[11px] text-slate-400 leading-snug">
+                        {track.proSubtitle}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      id={`btn-mute-${track.id}`}
+                      type="button"
+                      onClick={() => updateTrack(track.id, { muted: !state.muted })}
+                      aria-pressed={state.muted}
+                      title="Mute (Silenciar pista)"
+                      className={`w-7 h-7 rounded-md text-xs font-extrabold border transition-colors cursor-pointer ${
+                        state.muted
+                          ? 'bg-rose-500 border-rose-400 text-white'
+                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      M
+                    </button>
+                    <button
+                      id={`btn-solo-${track.id}`}
+                      type="button"
+                      onClick={() => updateTrack(track.id, { solo: !state.solo })}
+                      aria-pressed={state.solo}
+                      title="Solo (Escuchar únicamente esta pista)"
+                      className={`w-7 h-7 rounded-md text-xs font-extrabold border transition-colors cursor-pointer ${
+                        state.solo
+                          ? 'bg-amber-400 border-amber-300 text-slate-950'
+                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      S
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  {isAudible ? (
+                    <Volume2 className="w-4 h-4 text-slate-400 shrink-0" />
+                  ) : (
+                    <VolumeX className="w-4 h-4 text-rose-400 shrink-0" />
+                  )}
+                  <input
+                    id={`slider-vol-${track.id}`}
+                    type="range"
+                    min={-36}
+                    max={4}
+                    step={0.5}
+                    value={Math.max(-36, Math.min(4, state.volumeDb))}
+                    onChange={(e) => {
+                      const val = Number(e.target.value)
+                      updateTrack(track.id, {
+                        volumeDb: val <= -36 ? -48 : val,
+                      })
+                    }}
+                    aria-label={`Volumen en dB de ${track.proTitle}`}
+                    className={`flex-1 ${track.sliderClass}`}
+                  />
+                  <span className="font-mono-num text-xs text-slate-300 w-14 text-right">
+                    {dbDisplay}
+                  </span>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </section>
+    )
+  }
+
+  /* ================= INTERFAZ MODO FÁCIL (REPRODUCTOR SENCILLO) ================= */
   return (
     <section
       className="studio-panel rounded-2xl p-5 sm:p-6 space-y-5"
       aria-label="Reproductor para escuchar y practicar tu segunda voz"
     >
-      {/* 1. Botón grande de Escuchar + Barra de progreso familiar */}
       <div className="flex flex-col md:flex-row md:items-center gap-4">
         <div className="flex items-center gap-2.5 shrink-0">
           <button
             id="btn-transport-play"
             type="button"
-            disabled={!hasAudio}
+            disabled={!hasPlayableContent}
             onClick={onTogglePlay}
             className={`flex-1 md:flex-initial min-w-[200px] min-h-[54px] px-6 py-3 rounded-xl font-bold text-base flex items-center justify-center gap-2.5 transition-colors disabled:opacity-40 cursor-pointer shadow-md ${
               isPlaying
@@ -249,7 +564,7 @@ export function MultitrackMixer({
           <button
             id="btn-transport-stop"
             type="button"
-            disabled={!hasAudio}
+            disabled={!hasPlayableContent}
             onClick={() => {
               onStop()
               setClockTick((t) => t + 1)
@@ -262,7 +577,6 @@ export function MultitrackMixer({
           </button>
         </div>
 
-        {/* Barra de tiempo tipo reproductor sencillo */}
         <div className="flex-1 studio-inset rounded-xl px-4 py-3 flex items-center gap-3">
           <span className="font-mono-num text-xs sm:text-sm text-cyan-300 w-10">
             {formatSimpleTime(currentSec)}
@@ -273,7 +587,7 @@ export function MultitrackMixer({
             min={0}
             max={Math.max(0.1, Number(durationSec.toFixed(2)))}
             step={0.05}
-            disabled={!hasAudio}
+            disabled={!hasPlayableContent}
             value={Math.min(durationSec, currentSec)}
             onChange={(e) => {
               onSeek(Number(e.target.value))
@@ -288,7 +602,6 @@ export function MultitrackMixer({
         </div>
       </div>
 
-      {/* 2. Tres botones claros: ¿Qué quieres escuchar? */}
       <div className="space-y-2">
         <p className="text-xs sm:text-sm font-semibold text-slate-300">
           ¿Qué quieres escuchar mientras practicas?
@@ -375,9 +688,7 @@ export function MultitrackMixer({
         </div>
       </div>
 
-      {/* 3. Velocidad para practicar + Repetir un pedacito difícil */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
-        {/* Velocidad */}
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs sm:text-sm font-medium text-slate-300">
             Velocidad:
@@ -392,7 +703,7 @@ export function MultitrackMixer({
                 key={item.speed}
                 id={`btn-speed-${String(item.speed).replace('.', '_')}`}
                 type="button"
-                disabled={!hasAudio}
+                disabled={!hasPlayableContent}
                 onClick={() => onPlaybackSpeedChange(item.speed)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors disabled:opacity-40 cursor-pointer ${
                   playbackSpeed === item.speed
@@ -406,12 +717,11 @@ export function MultitrackMixer({
           </div>
         </div>
 
-        {/* Repetir un tramo (Loop A-B amigable) */}
         <div className="flex flex-wrap items-center gap-2">
           <button
             id="btn-toggle-loop"
             type="button"
-            disabled={!hasAudio || durationSec < 0.5}
+            disabled={!hasPlayableContent || durationSec < 0.5}
             onClick={() => {
               const validSpan = loopRange.end - loopRange.start >= 0.3
               onLoopRangeChange({
@@ -441,7 +751,6 @@ export function MultitrackMixer({
                 type="button"
                 onClick={handleMarkLoopStart}
                 className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 cursor-pointer"
-                title="Toca mientras escuchas para marcar dónde empieza la repetición"
               >
                 Marcar inicio ({loopRange.start.toFixed(1)}s)
               </button>
@@ -450,7 +759,6 @@ export function MultitrackMixer({
                 type="button"
                 onClick={handleMarkLoopEnd}
                 className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 cursor-pointer"
-                title="Toca mientras escuchas para marcar dónde termina la repetición"
               >
                 Marcar fin ({loopRange.end.toFixed(1)}s)
               </button>
@@ -459,7 +767,6 @@ export function MultitrackMixer({
         </div>
       </div>
 
-      {/* 4. Panel desplegable para volúmenes individuales (0-100%, Silenciar, Solo) y descargar MIDI */}
       <div className="pt-2 border-t border-slate-800/80">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
@@ -520,7 +827,6 @@ export function MultitrackMixer({
                     </div>
                   </div>
 
-                  {/* Controles claros: Silenciar y Solo */}
                   <div className="flex items-center gap-1.5">
                     <button
                       id={`btn-mute-${track.id}`}
@@ -554,7 +860,6 @@ export function MultitrackMixer({
                     </button>
                   </div>
 
-                  {/* Volumen en porcentaje simple 0% - 100% */}
                   <div className="flex items-center gap-2.5">
                     {isAudible ? (
                       <Volume2 className="w-4 h-4 text-slate-400 shrink-0" />

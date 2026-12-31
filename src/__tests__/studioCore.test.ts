@@ -193,4 +193,53 @@ describe('Armonía Studio — Motor DSP YIN, Teoría Musical y Sincronización',
       mode: 'major',
     })
   })
+
+  it('diagnostica desafinación en la escala (notas fuera de escala, cents bajos/altos y desajuste de escala) y limpia al corregir la nota base', async () => {
+    const { analyzeVocalTuning } = await import('../music/tuningAnalyzer')
+    const { snapMidiToScale } = await import('../music/theory')
+
+    const cMajor = { root: 0 as const, mode: 'major' as const }
+    const gMajor = { root: 7 as const, mode: 'major' as const }
+
+    // Frase con: Do4 afinado, Mi4 calado (-28 ct), Fa#4 fuera de Do Mayor, Sol4 subido (+26 ct)
+    const sungNotes: DetectedNote[] = [
+      { id: 't1', midi: 60, midiFloatMean: 60.01, startTime: 0, duration: 0.5, confidence: 0.95 },
+      { id: 't2', midi: 64, midiFloatMean: 63.72, startTime: 0.5, duration: 0.5, confidence: 0.95 },
+      { id: 't3', midi: 66, midiFloatMean: 65.88, startTime: 1.0, duration: 0.6, confidence: 0.92 },
+      { id: 't4', midi: 67, midiFloatMean: 67.26, startTime: 1.6, duration: 0.5, confidence: 0.94 },
+    ]
+
+    const report = analyzeVocalTuning(sungNotes, [], cMajor, null, 'latin')
+    expect(report.outOfScaleCount).toBe(1)
+    expect(report.flatNotesCount).toBe(1)
+    expect(report.sharpNotesCount).toBe(1)
+    expect(report.noteDiagnostics['t3'].issueType).toBe('out_of_scale')
+    expect(report.noteDiagnostics['t3'].nearestScaleMidi).toBe(65) // Fa4 (más cercano a 65.88)
+    expect(report.tips.length).toBeGreaterThanOrEqual(2)
+
+    // Si el usuario mueve la nota base t3 a Fa4 (65), ya queda dentro de la escala
+    const snapped = snapMidiToScale(66, 65.88, cMajor)
+    expect(snapped).toBe(65)
+    const fixedNotes = sungNotes.map((n) =>
+      n.id === 't3' ? { ...n, originalMidi: n.midi, midi: snapped } : n,
+    )
+    const fixedReport = analyzeVocalTuning(fixedNotes, [], cMajor, null, 'latin')
+    expect(fixedReport.outOfScaleCount).toBe(0)
+    expect(fixedReport.noteDiagnostics['t3'].issueType).toBe('ok')
+
+    // Detectar desajuste global cuando el usuario pone Do# Mayor pero cantó claramente en Sol Mayor
+    const cSharpMajor = { root: 1 as const, mode: 'major' as const }
+    const gPhrase: DetectedNote[] = [
+      { id: 'g1', midi: 67, midiFloatMean: 67, startTime: 0, duration: 0.6, confidence: 0.95 },
+      { id: 'g2', midi: 69, midiFloatMean: 69, startTime: 0.6, duration: 0.5, confidence: 0.95 },
+      { id: 'g3', midi: 71, midiFloatMean: 71, startTime: 1.1, duration: 0.5, confidence: 0.95 },
+      { id: 'g4', midi: 67, midiFloatMean: 67, startTime: 1.6, duration: 0.8, confidence: 0.95 },
+    ]
+    const estG = estimateKeyKrumhanslSchmuckler(gPhrase)
+    expect(estG.key).toEqual(gMajor)
+    const mismatchReport = analyzeVocalTuning(gPhrase, [], cSharpMajor, estG, 'latin')
+    expect(mismatchReport.scaleMismatchWarning).toBe(true)
+    expect(mismatchReport.recommendedKey).toEqual(gMajor)
+  })
 })
+

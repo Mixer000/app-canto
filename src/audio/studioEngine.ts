@@ -87,6 +87,7 @@ export class StudioAudioEngine {
 
   private originalBuffer: AudioBuffer | null = null
   private stretchedBufferCache = new Map<PlaybackSpeed, AudioBuffer>()
+  private notesMaxEndSec = 0
 
   private leadNotes: DetectedNote[] = []
   private harmonyNotes: HarmonyNote[] = []
@@ -198,11 +199,12 @@ export class StudioAudioEngine {
   }
 
   getDurationSec(): number {
-    return this.originalBuffer ? this.originalBuffer.duration : 0
+    const bufDur = this.originalBuffer ? this.originalBuffer.duration : 0
+    return Math.max(bufDur, this.notesMaxEndSec)
   }
 
   /**
-   *Carga una nueva grabación o archivo vocal decodificado y prepara el reproductor sincronizado.
+   * Carga una nueva grabación o archivo vocal decodificado y prepara el reproductor sincronizado.
    */
   loadVocalBuffer(buffer: AudioBuffer): void {
     this.preloadPiano()
@@ -216,9 +218,36 @@ export class StudioAudioEngine {
     this.rescheduleAllEvents()
   }
 
+  /**
+   * Limpia la grabación vocal para trabajar en modo composición pura sobre el Piano Roll.
+   */
+  clearVocalBuffer(): void {
+    this.stop()
+    if (this.vocalPlayer) {
+      try {
+        this.vocalPlayer.unsync()
+        this.vocalPlayer.dispose()
+      } catch {
+        // ignore
+      }
+      this.vocalPlayer = null
+    }
+    this.originalBuffer = null
+    this.stretchedBufferCache.clear()
+    this.rescheduleAllEvents()
+  }
+
   setNotes(leadNotes: DetectedNote[], harmonyNotes: HarmonyNote[]): void {
     this.leadNotes = leadNotes
     this.harmonyNotes = harmonyNotes
+    let maxEnd = 0
+    for (const n of leadNotes) {
+      if (n.startTime + n.duration > maxEnd) maxEnd = n.startTime + n.duration
+    }
+    for (const h of harmonyNotes) {
+      if (h.startTime + h.duration > maxEnd) maxEnd = h.startTime + h.duration
+    }
+    this.notesMaxEndSec = maxEnd > 0 ? Number((maxEnd + 0.15).toFixed(3)) : 0
     this.releaseAllPianoVoices()
     this.rescheduleAllEvents()
   }
@@ -258,11 +287,11 @@ export class StudioAudioEngine {
   }
 
   async play(): Promise<void> {
-    if (!this.originalBuffer) return
+    const duration = this.getDurationSec()
+    if (duration <= 0) return
     await this.ensureAudioUnlocked()
 
     const transport = Tone.getTransport()
-    const duration = this.getDurationSec()
     const currentSongSec = this.getCurrentSongTimeSec()
 
     // Si estaba al final de la pista, reiniciar desde 0 (o desde Loop A si el loop está activo)
@@ -319,18 +348,69 @@ export class StudioAudioEngine {
     return Math.max(0, Math.min(duration, songTime))
   }
 
+  private triggerAuditionNote(
+    noteName: string,
+    durationSec: number,
+    startTime: number,
+    velocity: number,
+  ): void {
+    const anySolo = (Object.keys(this.mixerState) as TrackId[]).some(
+      (id) => this.mixerState[id].solo,
+    )
+    const harmonyAudible = anySolo
+      ? this.mixerState.harmonyPiano.solo
+      : !this.mixerState.harmonyPiano.muted
+    const leadPianoAudible = anySolo
+      ? this.mixerState.leadPiano.solo
+      : !this.mixerState.leadPiano.muted
+
+    if (harmonyAudible) {
+      if (this.pianoStatus === 'salamander' && this.harmonySampler?.loaded) {
+        this.harmonySampler.triggerAttackRelease(noteName, durationSec, startTime, velocity)
+      } else {
+        this.harmonyFallbackSynth?.triggerAttackRelease(
+          noteName,
+          durationSec,
+          startTime,
+          velocity * 0.88,
+        )
+      }
+      return
+    }
+
+    if (leadPianoAudible) {
+      if (this.pianoStatus === 'salamander' && this.leadSampler?.loaded) {
+        this.leadSampler.triggerAttackRelease(noteName, durationSec, startTime, velocity)
+      } else {
+        this.leadFallbackSynth?.triggerAttackRelease(
+          noteName,
+          durationSec,
+          startTime,
+          velocity * 0.88,
+        )
+      }
+      return
+    }
+
+    // Si ambas pistas de piano están muteadas, usar un synth temporal directo para que la audición nunca falle
+    const directSynth = createFallbackPianoSynth().toDestination()
+    directSynth.triggerAttackRelease(noteName, durationSec, startTime, velocity * 0.78)
+    window.setTimeout(() => {
+      try {
+        directSynth.dispose()
+      } catch {
+        // ignore
+      }
+    }, Math.ceil((durationSec + 1.2) * 1000))
+  }
+
   /**
-   * Reproduce una nota corta de audición en el piano de segunda voz (útil al editar ±1 semitono).
+   * Reproduce una nota corta de audición en el piano (funciona incluso si alguna pista está muteada).
    */
   async auditionHarmonyMidi(midi: number, durationSec = 0.35): Promise<void> {
     await this.ensureAudioUnlocked()
     const noteName = midiToToneNoteName(midi)
-    const now = Tone.now()
-    if (this.pianoStatus === 'salamander' && this.harmonySampler?.loaded) {
-      this.harmonySampler.triggerAttackRelease(noteName, durationSec, now, 0.82)
-    } else {
-      this.harmonyFallbackSynth?.triggerAttackRelease(noteName, durationSec, now, 0.72)
-    }
+    this.triggerAuditionNote(noteName, durationSec, Tone.now(), 0.82)
   }
 
   /**
@@ -339,7 +419,7 @@ export class StudioAudioEngine {
    */
   async auditionTonicChord(rootPitchClass: number, mode: 'major' | 'minor'): Promise<void> {
     await this.ensureAudioUnlocked()
-    const baseMidi = 60 + ((rootPitchClass % 12) + 12) % 12 // Octava central cómoda (Do4..Si4)
+    const baseMidi = 60 + (((rootPitchClass % 12) + 12) % 12) // Octava central cómoda (Do4..Si4)
     const rootMidi = baseMidi > 67 ? baseMidi - 12 : baseMidi
     const thirdOffset = mode === 'major' ? 4 : 3
     const chordMidis = [rootMidi, rootMidi + thirdOffset, rootMidi + 7]
@@ -348,11 +428,12 @@ export class StudioAudioEngine {
     chordMidis.forEach((midi, idx) => {
       const noteName = midiToToneNoteName(midi)
       const startAt = now + idx * 0.06
-      if (this.pianoStatus === 'salamander' && this.harmonySampler?.loaded) {
-        this.harmonySampler.triggerAttackRelease(noteName, 0.9, startAt, idx === 0 ? 0.85 : 0.68)
-      } else {
-        this.harmonyFallbackSynth?.triggerAttackRelease(noteName, 0.85, startAt, idx === 0 ? 0.75 : 0.58)
-      }
+      this.triggerAuditionNote(
+        noteName,
+        0.9,
+        startAt,
+        idx === 0 ? 0.85 : 0.68,
+      )
     })
   }
 
@@ -419,7 +500,8 @@ export class StudioAudioEngine {
     }
     this.scheduledEventIds = []
 
-    if (!this.originalBuffer) return
+    const totalSongDuration = this.getDurationSec()
+    if (totalSongDuration <= 0) return
 
     const speed = this.playbackSpeed
 
@@ -470,7 +552,7 @@ export class StudioAudioEngine {
     }
 
     // Evento de fin de pista (si el loop A-B no está activo)
-    const wallTotalDuration = this.originalBuffer.duration / speed
+    const wallTotalDuration = totalSongDuration / speed
     const endId = transport.schedule(() => {
       if (!this.loopRange.enabled) {
         Tone.getDraw().schedule(() => {

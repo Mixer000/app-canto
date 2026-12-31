@@ -1,5 +1,9 @@
 export type PitchClass = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 
+export type InterfaceMode = 'simple' | 'pro';
+
+export type PianoRollTool = 'select' | 'draw' | 'erase';
+
 export type ScaleMode = 'major' | 'minor';
 
 export type TonicSelectionMode = 'auto' | 'manual';
@@ -41,8 +45,12 @@ export interface DetectedNote {
   duration: number;
   /** Confianza media de detección (0..1) */
   confidence: number;
-  /** Promedio continuo MIDI antes de redondear (útil para desempate diatónico inteligente) */
+  /** Promedio continuo MIDI antes de redondear (útil para desempate diatónico e inspección de cents) */
   midiFloatMean: number;
+  /** Origen de la nota: detectada de la voz o escrita manualmente en el piano */
+  source?: 'detected' | 'manual';
+  /** Nota MIDI original antes de una corrección manual del usuario */
+  originalMidi?: number;
 }
 
 export interface HarmonyNote {
@@ -115,3 +123,64 @@ export interface AnalysisProgress {
 }
 
 export type PianoEngineStatus = 'loading' | 'salamander' | 'fallback-synth';
+
+export type TuningIssueType =
+  | 'ok'
+  | 'out_of_scale'
+  | 'flat'
+  | 'sharp'
+  | 'unstable';
+
+export type TuningTipActionType =
+  | 'switch_recommended_key'
+  | 'snap_all_to_scale'
+  | 'enable_tuning_guide'
+  | 'audition_tonic';
+
+export interface NoteTuningDiagnostic {
+  noteId: string;
+  startTime: number;
+  duration: number;
+  midi: number;
+  isManualNote: boolean;
+  wasEditedPitch: boolean;
+  inChosenScale: boolean;
+  nearestScaleMidi: number;
+  /** Desviación media en cents respecto a la nota MIDI entera (-50..+50), null si fue escrita a mano */
+  centsOffset: number | null;
+  /** Caída o subida entre el inicio y el final de la nota en cents (negativo = se cae al final) */
+  endDriftCents: number | null;
+  /** Dispersión interna (desviación estándar en cents) para detectar inestabilidad vocal */
+  spreadCents: number | null;
+  issueType: TuningIssueType;
+  label: string;
+  advice: string;
+}
+
+export interface TuningImprovementTip {
+  id: string;
+  title: string;
+  detail: string;
+  actionLabel?: string;
+  actionType?: TuningTipActionType;
+}
+
+export interface VocalTuningReport {
+  overallScore: number;
+  totalNotes: number;
+  sungNotesCount: number;
+  inScaleCount: number;
+  outOfScaleCount: number;
+  flatNotesCount: number;
+  sharpNotesCount: number;
+  unstableNotesCount: number;
+  meanCentsOffset: number;
+  scaleMismatchWarning: boolean;
+  recommendedKey: KeySignature | null;
+  headline: string;
+  summary: string;
+  tips: TuningImprovementTip[];
+  noteDiagnostics: Record<string, NoteTuningDiagnostic>;
+  flaggedNotes: NoteTuningDiagnostic[];
+}
+
