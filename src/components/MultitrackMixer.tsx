@@ -47,7 +47,7 @@ const TRACK_DESCRIPTORS: readonly TrackDescriptor[] = [
   {
     id: 'leadVocal',
     title: 'Tu voz original',
-    subtitle: 'Grabación vocal (WSOLA sin cambio de tono)',
+    subtitle: 'Grabación vocal con afinación constante',
     accentClass: 'bg-cyan-400',
     sliderClass: 'studio-slider',
   },
@@ -219,7 +219,7 @@ export function MultitrackMixer({
                     ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/30'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
-                title="Mantiene la afinación original (WSOLA pitch preservation)"
+                title="Cambia el tempo manteniendo la afinación original"
               >
                 {spd.toFixed(2).replace('.00', '.0')}x
               </button>

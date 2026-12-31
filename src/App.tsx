@@ -122,7 +122,7 @@ export function App() {
       setAnalysisProgress({
         stage: 'detecting',
         percent: 8,
-        message: 'Extrayendo frecuencia fundamental de la voz (DSP YIN)…',
+        message: 'Extrayendo la frecuencia fundamental de tu voz…',
       })
 
       const frames = await analyzeAudioBufferPitch(buffer, (pct) => {
@@ -136,7 +136,7 @@ export function App() {
       setAnalysisProgress({
         stage: 'segmenting',
         percent: 94,
-        message: 'Segmentando notas y estimando tonalidad (Krumhansl-Schmuckler)…',
+        message: 'Segmentando notas y estimando la tonalidad musical…',
       })
 
       const segmented = segmentPitchFramesToNotes(frames, detectionSettings)
@@ -491,7 +491,7 @@ export function App() {
       </main>
 
       <footer className="border-t border-slate-800/70 py-4 px-4 sm:px-6 text-center text-xs text-slate-500">
-        Armonía Studio — Procesamiento vocal DSP 100% en tu navegador (YIN + Krumhansl-Schmuckler + WSOLA + Tone.js Salamander Piano)
+        Armonía Studio — Estudio interactivo de armonía vocal y segundas voces diatónicas
       </footer>
     </div>
   )

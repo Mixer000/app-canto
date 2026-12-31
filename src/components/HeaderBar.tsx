@@ -49,7 +49,7 @@ export function HeaderBar({
           <div
             id="piano-engine-status"
             className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-md bg-slate-900/90 border border-slate-800 text-xs text-slate-300"
-            title="Estado del motor de muestras de Tone.js"
+            title="Estado del motor de piano acústico"
           >
             <Piano className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
             <span className={`w-2 h-2 rounded-full ${statusConfig.dot}`} />
