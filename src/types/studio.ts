@@ -2,6 +2,8 @@ export type PitchClass = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 
 export type ScaleMode = 'major' | 'minor';
 
+export type TonicSelectionMode = 'auto' | 'manual';
+
 export type NotationSystem = 'latin' | 'american';
 
 export type HarmonyIntervalType =

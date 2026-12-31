@@ -333,6 +333,29 @@ export class StudioAudioEngine {
     }
   }
 
+  /**
+   * Reproduce el acorde de tónica (fundamental + 3ra + 5ta ligeramente arpegiado) para que
+   * el cantante pueda confirmar de oído la tónica detectada o afinarse antes de grabar.
+   */
+  async auditionTonicChord(rootPitchClass: number, mode: 'major' | 'minor'): Promise<void> {
+    await this.ensureAudioUnlocked()
+    const baseMidi = 60 + ((rootPitchClass % 12) + 12) % 12 // Octava central cómoda (Do4..Si4)
+    const rootMidi = baseMidi > 67 ? baseMidi - 12 : baseMidi
+    const thirdOffset = mode === 'major' ? 4 : 3
+    const chordMidis = [rootMidi, rootMidi + thirdOffset, rootMidi + 7]
+
+    const now = Tone.now()
+    chordMidis.forEach((midi, idx) => {
+      const noteName = midiToToneNoteName(midi)
+      const startAt = now + idx * 0.06
+      if (this.pianoStatus === 'salamander' && this.harmonySampler?.loaded) {
+        this.harmonySampler.triggerAttackRelease(noteName, 0.9, startAt, idx === 0 ? 0.85 : 0.68)
+      } else {
+        this.harmonyFallbackSynth?.triggerAttackRelease(noteName, 0.85, startAt, idx === 0 ? 0.75 : 0.58)
+      }
+    })
+  }
+
   private rebuildVocalPlayerForCurrentSpeed(): void {
     if (!this.originalBuffer || !this.vocalGain) return
 

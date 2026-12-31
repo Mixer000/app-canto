@@ -22,7 +22,6 @@ import type {
   AnalysisProgress,
   DetectionSettings,
   HarmonyIntervalType,
-  KeyEstimationResult,
   KeySignature,
   LoopRange,
   MixerState,
@@ -30,6 +29,7 @@ import type {
   PianoEngineStatus,
   PitchFrame,
   PlaybackSpeed,
+  TonicSelectionMode,
 } from './types/studio'
 
 export function App() {
@@ -50,16 +50,15 @@ export function App() {
   const [audioDurationSec, setAudioDurationSec] = useState(0)
   const [pitchFrames, setPitchFrames] = useState<PitchFrame[]>([])
 
-  // Configuración de detección, tonalidad y segunda voz
+  // Configuración de detección, modo de tónica (Automática vs Manual) y segunda voz
   const [detectionSettings, setDetectionSettings] = useState<DetectionSettings>(
     DEFAULT_DETECTION_SETTINGS,
   )
-  const [activeKey, setActiveKey] = useState<KeySignature>({
+  const [tonicMode, setTonicMode] = useState<TonicSelectionMode>('auto')
+  const [manualKey, setManualKey] = useState<KeySignature>({
     root: 0,
     mode: 'major',
   })
-  const [estimatedKey, setEstimatedKey] =
-    useState<KeyEstimationResult | null>(null)
   const [harmonyInterval, setHarmonyInterval] =
     useState<HarmonyIntervalType>('third_up')
   const [manualOffsets, setManualOffsets] = useState<Record<string, number>>({})
@@ -75,7 +74,7 @@ export function App() {
   })
   const [, setSeekTick] = useState(0)
 
-  // Inicializar motor de audio Tone.js + precarga Salamander Grand Piano
+  // Inicializar motor de audio + precarga de muestras de piano
   useEffect(() => {
     const engine = new StudioAudioEngine({
       onPianoStatusChange: (status) => setPianoStatus(status),
@@ -98,6 +97,20 @@ export function App() {
     [pitchFrames, detectionSettings],
   )
 
+  // Estimación automática reactiva de la tónica de la canción cada vez que hay notas detectadas
+  const estimatedKey = useMemo(
+    () => (leadNotes.length > 0 ? estimateKeyKrumhanslSchmuckler(leadNotes) : null),
+    [leadNotes],
+  )
+
+  // Si está en modo Automático, usar la tónica detectada sola; si está en Manual, respetar la ingresada por el usuario
+  const activeKey: KeySignature = useMemo(() => {
+    if (tonicMode === 'auto' && estimatedKey && leadNotes.length > 0) {
+      return estimatedKey.key
+    }
+    return manualKey
+  }, [tonicMode, estimatedKey, leadNotes.length, manualKey])
+
   // Cálculo reactivo de la segunda voz diatónica + ajustes manuales por nota
   const harmonyNotes = useMemo(
     () =>
@@ -105,7 +118,7 @@ export function App() {
     [leadNotes, activeKey, harmonyInterval, manualOffsets],
   )
 
-  // Mantener Tone.Transport sincronizado cada vez que cambian las notas o la armonía
+  // Mantener transporte sincronizado cada vez que cambian las notas o la armonía
   useEffect(() => {
     engineRef.current?.setNotes(leadNotes, harmonyNotes)
   }, [leadNotes, harmonyNotes])
@@ -136,25 +149,28 @@ export function App() {
       setAnalysisProgress({
         stage: 'segmenting',
         percent: 94,
-        message: 'Segmentando notas y estimando la tonalidad musical…',
+        message: 'Segmentando notas y detectando la tónica de la canción…',
       })
 
       const segmented = segmentPitchFramesToNotes(frames, detectionSettings)
-      const keyResult = estimateKeyKrumhanslSchmuckler(segmented)
 
       setManualOffsets({})
       setPitchFrames(frames)
       setSourceLabel(label)
       setAudioDurationSec(buffer.duration)
-      setEstimatedKey(keyResult)
-      if (segmented.length > 0) {
-        setActiveKey(keyResult.key)
+
+      // Si el usuario estaba en modo automático, sincronizar también manualKey como punto de partida si luego edita
+      if (tonicMode === 'auto' && segmented.length > 0) {
+        const autoResult = estimateKeyKrumhanslSchmuckler(segmented)
+        setManualKey(autoResult.key)
       }
 
       const initialLoop: LoopRange = {
         enabled: false,
         start: 0,
-        end: Number(Math.min(buffer.duration, Math.max(1, buffer.duration)).toFixed(2)),
+        end: Number(
+          Math.min(buffer.duration, Math.max(1, buffer.duration)).toFixed(2),
+        ),
       }
       setLoopRange(initialLoop)
 
@@ -173,8 +189,28 @@ export function App() {
         )
       }
     },
-    [detectionSettings],
+    [detectionSettings, tonicMode],
   )
+
+  const handleTonicModeChange = useCallback(
+    (nextMode: TonicSelectionMode) => {
+      if (nextMode === 'manual') {
+        setManualKey(activeKey)
+      }
+      setTonicMode(nextMode)
+    },
+    [activeKey],
+  )
+
+  const handleManualKeySelect = useCallback((nextKey: KeySignature) => {
+    setTonicMode('manual')
+    setManualKey(nextKey)
+    void engineRef.current?.auditionTonicChord(nextKey.root, nextKey.mode)
+  }, [])
+
+  const handleAuditionTonic = useCallback((key: KeySignature) => {
+    void engineRef.current?.auditionTonicChord(key.root, key.mode)
+  }, [])
 
   const handleStartRecording = async () => {
     const engine = engineRef.current
@@ -442,6 +478,7 @@ export function App() {
 
         <HarmonyControls
           activeKey={activeKey}
+          tonicMode={tonicMode}
           estimatedKey={estimatedKey}
           notation={notation}
           harmonyInterval={harmonyInterval}
@@ -450,7 +487,9 @@ export function App() {
           manualEditCount={manualEditCount}
           outOfScaleCount={outOfScaleCount}
           hasPitchFrames={pitchFrames.length > 0}
-          onKeyChange={setActiveKey}
+          onTonicModeChange={handleTonicModeChange}
+          onManualKeySelect={handleManualKeySelect}
+          onAuditionTonic={handleAuditionTonic}
           onHarmonyIntervalChange={setHarmonyInterval}
           onDetectionSettingsChange={setDetectionSettings}
           onResetManualEdits={() => setManualOffsets({})}

@@ -3,8 +3,9 @@ import type {
   KeyEstimationResult,
   KeySignature,
   PitchClass,
+  ScaleMode,
 } from '../types/studio'
-import { ALL_PITCH_CLASSES } from './theory'
+import { ALL_PITCH_CLASSES, getScalePitchClasses } from './theory'
 
 /**
  * Perfiles cognitivos de estabilidad tonal de Krumhansl-Schmuckler (Krumhansl, 1990)
@@ -45,10 +46,49 @@ function pearsonCorrelation(x: readonly number[], y: readonly number[]): number 
   return num / denom
 }
 
+function computeCadenceAnchorScore(
+  notes: DetectedNote[],
+  root: PitchClass,
+  mode: ScaleMode,
+): number {
+  const firstPc = ((notes[0].midi % 12) + 12) % 12
+  const lastNote = notes[notes.length - 1]
+  const lastPc = ((lastNote.midi % 12) + 12) % 12
+
+  // Encontrar también la nota de mayor duración en la frase
+  let longestNote = notes[0]
+  for (const n of notes) {
+    if (n.duration > longestNote.duration) {
+      longestNote = n
+    }
+  }
+  const longestPc = ((longestNote.midi % 12) + 12) % 12
+
+  const thirdPc = (root + (mode === 'major' ? 4 : 3)) % 12
+  const fifthPc = (root + 7) % 12
+
+  let score = 0
+  // En melodías vocales, la nota final de frase resuelve con mucha frecuencia en la tónica (o tríada tónica)
+  if (lastPc === root) score += 0.6
+  else if (lastPc === thirdPc || lastPc === fifthPc) score += 0.25
+
+  // Nota inicial de frase en tónica o dominante/mediante
+  if (firstPc === root) score += 0.25
+  else if (firstPc === fifthPc || firstPc === thirdPc) score += 0.12
+
+  // Nota más larga sostenida en tónica
+  if (longestPc === root) score += 0.15
+
+  return Math.min(1, score)
+}
+
 /**
- * Estima la tonalidad (tónica + modo Mayor / Menor natural) de una melodía cantada
- * correlacionando el histograma de duraciones ponderadas por confianza con los 24 perfiles
- * de Krumhansl-Schmuckler, con un ligero refuerzo musical a la nota inicial y final de frase.
+ * Estima automáticamente la tónica (0..11) y el modo (Mayor / Menor natural) de una canción cantada
+ * combinando:
+ * 1. Correlación de Krumhansl-Schmuckler ponderada por duración y confianza.
+ * 2. Cobertura diatónica de las 7 notas de la escala candidata.
+ * 3. Resolución cadencial melódica (nota final, inicial y nota de reposo más larga) para distinguir
+ *    con alta precisión entre tonalidades relativas (ej. Do Mayor vs La Menor, Sol Mayor vs Mi Menor).
  */
 export function estimateKeyKrumhanslSchmuckler(
   notes: DetectedNote[],
@@ -63,35 +103,48 @@ export function estimateKeyKrumhanslSchmuckler(
   }
 
   const pitchClassWeights = new Array<number>(12).fill(0)
+  let totalWeight = 0
 
   for (let i = 0; i < notes.length; i++) {
     const note = notes[i]
     const pc = ((note.midi % 12) + 12) % 12
-    // Ponderar por duración * confianza; ligero peso extra a la nota final de reposo cadencial
-    const cadenceBoost = i === notes.length - 1 ? 1.25 : i === 0 ? 1.1 : 1.0
-    pitchClassWeights[pc] += note.duration * Math.max(0.4, note.confidence) * cadenceBoost
+    const cadenceBoost = i === notes.length - 1 ? 1.3 : i === 0 ? 1.12 : 1.0
+    const w = note.duration * Math.max(0.4, note.confidence) * cadenceBoost
+    pitchClassWeights[pc] += w
+    totalWeight += w
   }
 
   const candidates: Array<{ key: KeySignature; correlation: number }> = []
 
   for (const root of ALL_PITCH_CLASSES) {
-    // Rotar el histograma para que índice 0 corresponda a `root`
     const rotated = new Array<number>(12)
     for (let i = 0; i < 12; i++) {
       rotated[i] = pitchClassWeights[(root + i) % 12]
     }
 
-    const majorCorr = pearsonCorrelation(rotated, KS_MAJOR_PROFILE)
-    const minorCorr = pearsonCorrelation(rotated, KS_MINOR_PROFILE)
+    for (const mode of ['major', 'minor'] as ScaleMode[]) {
+      const profile = mode === 'major' ? KS_MAJOR_PROFILE : KS_MINOR_PROFILE
+      const ksCorr = Math.max(0, pearsonCorrelation(rotated, profile))
 
-    candidates.push({
-      key: { root: root as PitchClass, mode: 'major' },
-      correlation: majorCorr,
-    })
-    candidates.push({
-      key: { root: root as PitchClass, mode: 'minor' },
-      correlation: minorCorr,
-    })
+      const candidateKey: KeySignature = { root, mode }
+      const scalePcs = getScalePitchClasses(candidateKey)
+      let inScaleWeight = 0
+      for (const pc of scalePcs) {
+        inScaleWeight += pitchClassWeights[pc]
+      }
+      const diatonicCoverage =
+        totalWeight > 0 ? inScaleWeight / totalWeight : 0
+      const cadenceScore = computeCadenceAnchorScore(notes, root, mode)
+
+      // Puntuación combinada normalizada 0..1
+      const combinedScore =
+        ksCorr * 0.56 + diatonicCoverage * 0.28 + cadenceScore * 0.16
+
+      candidates.push({
+        key: candidateKey,
+        correlation: combinedScore,
+      })
+    }
   }
 
   candidates.sort((a, b) => b.correlation - a.correlation)

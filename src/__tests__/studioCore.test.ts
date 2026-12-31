@@ -166,4 +166,31 @@ describe('Armonía Studio — Motor DSP YIN, Teoría Musical y Sincronización',
     expect(bytes[bytes.length - 2]).toBe(0x2f)
     expect(bytes[bytes.length - 1]).toBe(0x00)
   })
+
+  it('distingue automáticamente entre tónicas relativas (Do Mayor vs La Menor) según la resolución melódica', () => {
+    const aMinorPhrase: DetectedNote[] = [
+      { id: 'a1', midi: 69, midiFloatMean: 69, startTime: 0, duration: 0.6, confidence: 0.95 }, // La4
+      { id: 'a2', midi: 72, midiFloatMean: 72, startTime: 0.6, duration: 0.5, confidence: 0.95 }, // Do5
+      { id: 'a3', midi: 71, midiFloatMean: 71, startTime: 1.1, duration: 0.4, confidence: 0.95 }, // Si4
+      { id: 'a4', midi: 76, midiFloatMean: 76, startTime: 1.5, duration: 0.5, confidence: 0.95 }, // Mi5
+      { id: 'a5', midi: 69, midiFloatMean: 69, startTime: 2.0, duration: 0.9, confidence: 0.95 }, // La4 (reposo)
+    ]
+
+    const cMajorPhrase: DetectedNote[] = [
+      { id: 'c1', midi: 60, midiFloatMean: 60, startTime: 0, duration: 0.6, confidence: 0.95 }, // Do4
+      { id: 'c2', midi: 64, midiFloatMean: 64, startTime: 0.6, duration: 0.5, confidence: 0.95 }, // Mi4
+      { id: 'c3', midi: 67, midiFloatMean: 67, startTime: 1.1, duration: 0.5, confidence: 0.95 }, // Sol4
+      { id: 'c4', midi: 65, midiFloatMean: 65, startTime: 1.6, duration: 0.4, confidence: 0.95 }, // Fa4
+      { id: 'c5', midi: 60, midiFloatMean: 60, startTime: 2.0, duration: 0.9, confidence: 0.95 }, // Do4 (reposo)
+    ]
+
+    expect(estimateKeyKrumhanslSchmuckler(aMinorPhrase).key).toEqual({
+      root: 9,
+      mode: 'minor',
+    })
+    expect(estimateKeyKrumhanslSchmuckler(cMajorPhrase).key).toEqual({
+      root: 0,
+      mode: 'major',
+    })
+  })
 })
