@@ -617,23 +617,23 @@ export function PianoRoll({
 
   return (
     <section
-      className="studio-panel rounded-xl p-4 sm:p-5 space-y-3"
-      aria-label="Visualizador Piano Roll sincronizado"
+      className="studio-panel rounded-2xl p-5 sm:p-6 space-y-3.5"
+      aria-label="Mapa visual de tus notas"
     >
-      {/* Cabecera del Piano Roll + leyenda + controles de zoom */}
+      {/* Cabecera amigable del mapa de notas */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-4">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-            4. Piano Roll Sincronizado
+        <div className="space-y-1">
+          <h2 className="text-base sm:text-lg font-bold text-slate-100">
+            Mapa visual de tus notas
           </h2>
-          <div className="flex items-center gap-3 text-xs">
-            <span className="inline-flex items-center gap-1.5 text-slate-300">
-              <span className="w-3 h-3 rounded-sm bg-cyan-500 border border-cyan-300 inline-block" />
-              Voz principal
+          <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+            <span className="inline-flex items-center gap-2 text-slate-200">
+              <span className="w-3.5 h-3.5 rounded bg-cyan-500 border border-cyan-300 inline-block" />
+              <strong>Celeste:</strong> Lo que tú cantaste
             </span>
-            <span className="inline-flex items-center gap-1.5 text-slate-300">
-              <span className="w-3 h-3 rounded-sm bg-amber-500 border border-amber-300 inline-block" />
-              Segunda voz (clic para editar ±1 st)
+            <span className="inline-flex items-center gap-2 text-slate-200">
+              <span className="w-3.5 h-3.5 rounded bg-amber-500 border border-amber-300 inline-block" />
+              <strong>Dorado:</strong> Tu segunda voz en piano
             </span>
           </div>
         </div>
@@ -644,10 +644,10 @@ export function PianoRoll({
             type="button"
             onClick={() => setZoomMultiplier((z) => Math.max(1, Number((z / 1.35).toFixed(2))))}
             disabled={zoomMultiplier <= 1}
-            className="p-1.5 rounded-md bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-slate-300 disabled:opacity-40 cursor-pointer"
-            title="Alejar línea de tiempo"
+            className="p-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-slate-300 disabled:opacity-40 cursor-pointer"
+            title="Ver toda la canción"
           >
-            <ZoomOut className="w-3.5 h-3.5" />
+            <ZoomOut className="w-4 h-4" />
           </button>
           <button
             id="btn-zoom-fit"
@@ -656,76 +656,67 @@ export function PianoRoll({
               setZoomMultiplier(1)
               if (scrollRef.current) scrollRef.current.scrollLeft = 0
             }}
-            className="px-2 py-1 rounded-md bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-[11px] font-mono-num text-slate-300 flex items-center gap-1 cursor-pointer"
-            title="Ajustar toda la grabación en pantalla"
+            className="px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-xs font-medium text-slate-300 flex items-center gap-1 cursor-pointer"
+            title="Ver canción completa en pantalla"
           >
-            <Maximize2 className="w-3 h-3" />
-            {Math.round(zoomMultiplier * 100)}%
+            <Maximize2 className="w-3.5 h-3.5" />
+            Ver todo
           </button>
           <button
             id="btn-zoom-in"
             type="button"
             onClick={() => setZoomMultiplier((z) => Math.min(6, Number((z * 1.35).toFixed(2))))}
-            className="p-1.5 rounded-md bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-slate-300 cursor-pointer"
-            title="Acercar línea de tiempo"
+            className="p-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-slate-300 cursor-pointer"
+            title="Acercar notas para ver más grande"
           >
-            <ZoomIn className="w-3.5 h-3.5" />
+            <ZoomIn className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Barra inspectora de ajuste manual ±1 semitono al seleccionar una nota de segunda voz */}
+      {/* Barra sencilla para subir o bajar una nota dorada si el usuario la toca */}
       {selectedHarmonyNote ? (
         <div
           id="harmony-note-editor-bar"
-          className="rounded-lg bg-amber-500/10 border border-amber-500/35 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5"
+          className="rounded-xl bg-amber-500/15 border border-amber-400/50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-amber-300 font-semibold">
-              Nota de 2da voz seleccionada:
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-amber-200 font-semibold">
+              Nota elegida del piano:
             </span>
-            <span className="font-mono-num px-2 py-0.5 rounded bg-amber-500/20 text-amber-100 font-bold">
+            <span className="font-mono-num px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 font-bold">
               {formatMidiNoteName(
                 selectedHarmonyNote.midi,
                 notation,
                 activeKey,
-                true,
+                false,
               )}
             </span>
-            <span className="text-slate-400">
-              (sobre voz principal{' '}
-              <strong className="text-cyan-300 font-mono-num">
+            <span className="text-xs text-slate-300">
+              (acompaña a tu nota{' '}
+              <strong className="text-cyan-300">
                 {formatMidiNoteName(
                   selectedHarmonyNote.sourceMidi,
                   notation,
                   activeKey,
-                  true,
+                  false,
                 )}
-              </strong>{' '}
-              en {selectedHarmonyNote.startTime.toFixed(2)}s)
+              </strong>
+              )
             </span>
-            {selectedHarmonyNote.manualSemitoneOffset !== 0 && (
-              <span className="font-mono-num text-amber-300">
-                Ajuste manual:{' '}
-                {selectedHarmonyNote.manualSemitoneOffset > 0
-                  ? `+${selectedHarmonyNote.manualSemitoneOffset}`
-                  : selectedHarmonyNote.manualSemitoneOffset}{' '}
-                semitono{Math.abs(selectedHarmonyNote.manualSemitoneOffset) === 1 ? '' : 's'}
-              </span>
-            )}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               id="btn-note-semitone-down"
               type="button"
               onClick={() =>
                 onAdjustHarmonySemitone(selectedHarmonyNote.sourceNoteId, -1)
               }
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-medium text-amber-200 cursor-pointer"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-400/50 text-xs font-semibold text-amber-200 cursor-pointer"
             >
-              <ArrowDown className="w-3.5 h-3.5" />
-              -1 semitono
+              <ArrowDown className="w-4 h-4" />
+              Bajar un poquito
             </button>
             <button
               id="btn-note-semitone-up"
@@ -733,10 +724,10 @@ export function PianoRoll({
               onClick={() =>
                 onAdjustHarmonySemitone(selectedHarmonyNote.sourceNoteId, 1)
               }
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-medium text-amber-200 cursor-pointer"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-400/50 text-xs font-semibold text-amber-200 cursor-pointer"
             >
-              <ArrowUp className="w-3.5 h-3.5" />
-              +1 semitono
+              <ArrowUp className="w-4 h-4" />
+              Subir un poquito
             </button>
             {selectedHarmonyNote.manualSemitoneOffset !== 0 && (
               <button
@@ -745,18 +736,17 @@ export function PianoRoll({
                 onClick={() =>
                   onResetSingleHarmonyNote(selectedHarmonyNote.sourceNoteId)
                 }
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900/70 hover:bg-slate-800 border border-slate-700 text-xs text-slate-300 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700 text-xs text-slate-300 cursor-pointer"
               >
-                <RotateCcw className="w-3 h-3" />
-                Diatónica
+                <RotateCcw className="w-3.5 h-3.5" />
+                Dejar original
               </button>
             )}
           </div>
         </div>
       ) : (
-        <p className="text-xs text-slate-400">
-          Haz clic en cualquier segundo de la línea de tiempo para saltar la reproducción, o pulsa una nota{' '}
-          <span className="text-amber-300 font-medium">ámbar (segunda voz)</span> para subirla o bajarla ±1 semitono.
+        <p className="text-xs sm:text-sm text-slate-400">
+          Si alguna nota <strong className="text-amber-300">dorada</strong> no te convence al escucharla, tócala aquí abajo para subirla o bajarla un poquito.
         </p>
       )}
 
@@ -779,11 +769,11 @@ export function PianoRoll({
         {leadNotes.length === 0 && (
           <div className="absolute inset-0 left-[60px] top-[28px] flex flex-col items-center justify-center text-center p-6 pointer-events-none bg-[#0b0e15]/75">
             <p className="text-sm font-medium text-slate-300">
-              Aún no hay notas analizadas en el Piano Roll
+              Aquí aparecerán tus notas cuando grabes tu voz
             </p>
             <p className="text-xs text-slate-400 mt-1 max-w-md">
-              Graba una frase con tu micrófono, arrastra un archivo de voz o pulsa{' '}
-              <strong className="text-amber-300">Probar con voz de ejemplo</strong> arriba para ver y escuchar la segunda voz sincronizada.
+              No escuchamos notas claras. Intenta grabar otra vez cantando más fuerte, o toca{' '}
+              <strong className="text-amber-300">Prueba con un ejemplo</strong> arriba.
             </p>
           </div>
         )}

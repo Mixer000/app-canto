@@ -135,21 +135,21 @@ export function App() {
       setAnalysisProgress({
         stage: 'detecting',
         percent: 8,
-        message: 'Extrayendo la frecuencia fundamental de tu voz…',
+        message: 'Escuchando tu voz…',
       })
 
       const frames = await analyzeAudioBufferPitch(buffer, (pct) => {
         setAnalysisProgress({
           stage: 'detecting',
           percent: Math.max(10, Math.min(88, Math.round(8 + pct * 0.8))),
-          message: 'Analizando contorno vocal y filtrando respiraciones…',
+          message: 'Reconociendo las notas que cantaste…',
         })
       })
 
       setAnalysisProgress({
         stage: 'segmenting',
         percent: 94,
-        message: 'Segmentando notas y detectando la tónica de la canción…',
+        message: 'Buscando el tono de tu canción…',
       })
 
       const segmented = segmentPitchFramesToNotes(frames, detectionSettings)
@@ -180,12 +180,12 @@ export function App() {
       setAnalysisProgress({
         stage: 'ready',
         percent: 100,
-        message: 'Análisis completado',
+        message: '¡Listo! Tu segunda voz está preparada',
       })
 
       if (segmented.length === 0) {
         setErrorMessage(
-          'No se detectaron notas claras en el audio. Prueba cantar más cerca del micrófono o subir la "Sensibilidad vocal" en Ajustes finos.',
+          'No logramos escuchar notas claras. Intenta cantar un poco más fuerte, más cerca del micrófono y en un lugar sin ruido.',
         )
       }
     },
@@ -233,7 +233,7 @@ export function App() {
       setErrorMessage(
         err instanceof Error
           ? err.message
-          : 'No se pudo acceder al micrófono. Revisa los permisos del navegador.',
+          : 'No pudimos usar tu micrófono. Cuando el navegador lo pregunte, toca "Permitir".',
       )
     }
   }
@@ -248,7 +248,7 @@ export function App() {
     setAnalysisProgress({
       stage: 'decoding',
       percent: 5,
-      message: 'Decodificando grabación del micrófono…',
+      message: 'Preparando tu grabación…',
     })
 
     try {
@@ -259,7 +259,7 @@ export function App() {
       setErrorMessage(
         err instanceof Error
           ? err.message
-          : 'Error al procesar la grabación del micrófono.',
+          : 'Algo salió mal con la grabación. Intenta grabar otra vez.',
       )
     }
   }
@@ -271,7 +271,7 @@ export function App() {
     const validExt = /\.(wav|mp3|m4a|aac|ogg|flac|webm)$/i.test(file.name)
     if (!file.type.startsWith('audio/') && !validExt) {
       setErrorMessage(
-        'Formato no compatible. Por favor sube un archivo de audio WAV, MP3 o M4A.',
+        'Ese archivo no es un audio que podamos abrir. Prueba con una canción en formato MP3, WAV o M4A.',
       )
       return
     }
@@ -282,7 +282,7 @@ export function App() {
     setAnalysisProgress({
       stage: 'decoding',
       percent: 5,
-      message: `Decodificando "${file.name}"…`,
+      message: 'Abriendo tu audio…',
     })
 
     try {
@@ -295,7 +295,7 @@ export function App() {
     } catch {
       setAnalysisProgress(null)
       setErrorMessage(
-        'No fue posible decodificar este archivo de audio. Asegúrate de que sea un MP3, WAV o M4A válido.',
+        'No pudimos abrir este audio. Prueba con otro archivo MP3, WAV o M4A.',
       )
     }
   }
@@ -309,14 +309,14 @@ export function App() {
       setAnalysisProgress({
         stage: 'decoding',
         percent: 5,
-        message: 'Generando frase vocal a capella con formantes reales…',
+        message: 'Preparando el ejemplo…',
       })
       const demoBuffer = createDemoVocalAudioBuffer(engine.getRawAudioContext())
-      await processDecodedAudioBuffer(demoBuffer, 'Voz de ejemplo (a capella)')
+      await processDecodedAudioBuffer(demoBuffer, 'Canción de ejemplo')
     } catch (err) {
       setAnalysisProgress(null)
       setErrorMessage(
-        err instanceof Error ? err.message : 'Error al generar la voz de prueba.',
+        err instanceof Error ? err.message : 'No pudimos preparar el ejemplo. Intenta otra vez.',
       )
     }
   }
@@ -449,10 +449,6 @@ export function App() {
   )
 
   const manualEditCount = Object.keys(manualOffsets).length
-  const outOfScaleCount = useMemo(
-    () => harmonyNotes.filter((n) => n.wasOutOfScale).length,
-    [harmonyNotes],
-  )
 
   return (
     <div className="min-h-screen flex flex-col bg-[#0f1117] text-slate-100">
@@ -462,13 +458,14 @@ export function App() {
         pianoStatus={pianoStatus}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
         <AudioInputPanel
           isRecording={isRecording}
           micTelemetry={micTelemetry}
           analysisProgress={analysisProgress}
           sourceLabel={sourceLabel}
           audioDurationSec={audioDurationSec}
+          hasAudio={audioDurationSec > 0}
           errorMessage={errorMessage}
           onStartRecording={() => void handleStartRecording()}
           onStopRecording={() => void handleStopRecording()}
@@ -476,61 +473,65 @@ export function App() {
           onLoadDemoVocal={() => void handleLoadDemoVocal()}
         />
 
-        <HarmonyControls
-          activeKey={activeKey}
-          tonicMode={tonicMode}
-          estimatedKey={estimatedKey}
-          notation={notation}
-          harmonyInterval={harmonyInterval}
-          detectionSettings={detectionSettings}
-          detectedNotesCount={leadNotes.length}
-          manualEditCount={manualEditCount}
-          outOfScaleCount={outOfScaleCount}
-          hasPitchFrames={pitchFrames.length > 0}
-          onTonicModeChange={handleTonicModeChange}
-          onManualKeySelect={handleManualKeySelect}
-          onAuditionTonic={handleAuditionTonic}
-          onHarmonyIntervalChange={setHarmonyInterval}
-          onDetectionSettingsChange={setDetectionSettings}
-          onResetManualEdits={() => setManualOffsets({})}
-        />
+        {audioDurationSec > 0 ? (
+          <>
+          <MultitrackMixer
+            hasAudio={audioDurationSec > 0}
+            hasHarmonyNotes={harmonyNotes.length > 0}
+            isPlaying={isPlaying}
+            durationSec={audioDurationSec}
+            playbackSpeed={playbackSpeed}
+            loopRange={loopRange}
+            mixerState={mixerState}
+            getPlayheadSec={getPlayheadSec}
+            onTogglePlay={() => void handleTogglePlay()}
+            onStop={handleStop}
+            onSeek={handleSeek}
+            onPlaybackSpeedChange={handlePlaybackSpeedChange}
+            onLoopRangeChange={handleLoopRangeChange}
+            onMixerChange={handleMixerChange}
+            onExportMidi={handleExportMidi}
+          />
 
-        <PianoRoll
-          leadNotes={leadNotes}
-          harmonyNotes={harmonyNotes}
-          pitchFrames={pitchFrames}
-          durationSec={audioDurationSec}
-          activeKey={activeKey}
-          notation={notation}
-          loopRange={loopRange}
-          isPlaying={isPlaying}
-          getPlayheadSec={getPlayheadSec}
-          onSeek={handleSeek}
-          onAdjustHarmonySemitone={handleAdjustHarmonySemitone}
-          onResetSingleHarmonyNote={handleResetSingleHarmonyNote}
-          onAuditionMidi={handleAuditionMidi}
-        />
+          <HarmonyControls
+            activeKey={activeKey}
+            tonicMode={tonicMode}
+            estimatedKey={estimatedKey}
+            notation={notation}
+            harmonyInterval={harmonyInterval}
+            detectionSettings={detectionSettings}
+            detectedNotesCount={leadNotes.length}
+            manualEditCount={manualEditCount}
+            hasPitchFrames={pitchFrames.length > 0}
+            onTonicModeChange={handleTonicModeChange}
+            onManualKeySelect={handleManualKeySelect}
+            onAuditionTonic={handleAuditionTonic}
+            onHarmonyIntervalChange={setHarmonyInterval}
+            onDetectionSettingsChange={setDetectionSettings}
+            onResetManualEdits={() => setManualOffsets({})}
+          />
 
-        <MultitrackMixer
-          hasAudio={audioDurationSec > 0}
-          hasHarmonyNotes={harmonyNotes.length > 0}
-          isPlaying={isPlaying}
-          durationSec={audioDurationSec}
-          playbackSpeed={playbackSpeed}
-          loopRange={loopRange}
-          mixerState={mixerState}
-          getPlayheadSec={getPlayheadSec}
-          onTogglePlay={() => void handleTogglePlay()}
-          onStop={handleStop}
-          onPlaybackSpeedChange={handlePlaybackSpeedChange}
-          onLoopRangeChange={handleLoopRangeChange}
-          onMixerChange={handleMixerChange}
-          onExportMidi={handleExportMidi}
-        />
+          <PianoRoll
+            leadNotes={leadNotes}
+            harmonyNotes={harmonyNotes}
+            pitchFrames={pitchFrames}
+            durationSec={audioDurationSec}
+            activeKey={activeKey}
+            notation={notation}
+            loopRange={loopRange}
+            isPlaying={isPlaying}
+            getPlayheadSec={getPlayheadSec}
+            onSeek={handleSeek}
+            onAdjustHarmonySemitone={handleAdjustHarmonySemitone}
+            onResetSingleHarmonyNote={handleResetSingleHarmonyNote}
+            onAuditionMidi={handleAuditionMidi}
+          />
+          </>
+        ) : null}
       </main>
 
       <footer className="border-t border-slate-800/70 py-4 px-4 sm:px-6 text-center text-xs text-slate-500">
-        Armonía Studio — Estudio interactivo de armonía vocal y segundas voces diatónicas
+        Armonía Studio — Canta, escucha y aprende tu segunda voz
       </footer>
     </div>
   )
